@@ -221,7 +221,7 @@ def _repro_worktree(conf, args, repo, ref, source, db):
         if branch and remote in ('origin', 'upstream'):
             _git(repo, 'fetch', '-q', remote, branch)
         _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree), ref)
-    cfg = conf.pick(args.odoo_version, worktree, branch=source)
+    cfg = conf.pick(args.odoo_version, worktree, branch=source, with_addons=True)
     if not existing:
         # Rename before filling submodules: git refuses to move a worktree that has them.
         final = _tmp_root() / f'{cfg.version}-{stem}'

@@ -34,7 +34,7 @@ import socket
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -287,17 +287,23 @@ class Config:
     enterprise: Path | None
     python: str
     projects: list[Path]
+    # The section's `addons` dirs, when the caller opted in: servers a developer opens get them, tests don't.
+    addons: list[Path] = field(default_factory=list)
 
     @property
     def odoo_bin(self):
         return self.community / 'odoo-bin'
 
     def addons_path(self, *more):
-        """Community and Enterprise addons, then each dir in more with its submodules' addons dirs."""
+        """Community and Enterprise addons, then the `addons` dirs, then each dir in more, every dir followed
+        by its submodules' addons dirs.
+
+        The `addons` dirs come before more, so a repo listed there wins over a copy of it in more's submodules.
+        """
         paths = [self.community / 'addons']
         if self.enterprise:
             paths.append(self.enterprise)
-        for root in filter(None, more):
+        for root in [*self.addons, *filter(None, more)]:
             paths += addons_dirs(Path(root))
         return ','.join(str(p) for p in paths)
 
@@ -399,7 +405,14 @@ class Conf:
                 owners.append(name)
         return owners
 
-    def pick(self, version=None, target=None, branch=None):
+    def pick(self, version=None, target=None, branch=None, with_addons=False):
+        """The Config for this run; with_addons puts the section's `addons` dirs on the addons path."""
+        cfg = self._pick(version, target, branch)
+        if with_addons:
+            cfg.addons = self._list(self.sections[cfg.version], 'addons')
+        return cfg
+
+    def _pick(self, version, target, branch):
         """The Config for this run; exits asking for --odoo-version when the choice is unclear.
 
         branch defaults to the branch checked out at target.
@@ -653,6 +666,8 @@ def _cli():
         return
     conf = Conf(args.conf)
     cfg = conf.pick(args.odoo_version, args.target)
+    server_cfg = conf.pick(cfg.version, with_addons=True)
+    target = [args.target] if args.target else []
     rows = {
         'conf': cfg.source,
         'version': f"{cfg.version} ({cfg.reason})",
@@ -660,7 +675,8 @@ def _cli():
         'enterprise': cfg.enterprise or '-',
         'python': cfg.python,
         'projects': ', '.join(map(str, cfg.projects)) or '-',
-        'addons path': cfg.addons_path(*([args.target] if args.target else [])),
+        'addons path': cfg.addons_path(*target),
+        'spin/repro path': server_cfg.addons_path(*target),
         'configured versions': ', '.join(conf.sections),
     }
     for key, value in rows.items():

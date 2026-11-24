@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Stand-in for odoo-bin: records its argv as a JSON line in $STUB_STATE/odoo-bin.jsonl.
 
-With --http-port it logs Odoo's ready line and keeps running, writing its pid to
-$STUB_STATE/pids so the test can end it; otherwise (install, shell) it exits 0.
+A server (--http-port without --stop-after-init) logs Odoo's ready line and keeps
+running, writing its pid to $STUB_STATE/pids so the test can end it; anything
+else (install, shell, a test run) exits 0.
 """
 import json
 import os
@@ -13,7 +14,7 @@ state = os.environ['STUB_STATE']
 argv = sys.argv[1:]
 with open(os.path.join(state, 'odoo-bin.jsonl'), 'a') as log:
     log.write(json.dumps(argv) + '\n')
-if any(arg.startswith('--http-port=') for arg in argv):
+if any(arg.startswith('--http-port=') for arg in argv) and '--stop-after-init' not in argv:
     with open(os.path.join(state, 'pids'), 'a') as pids:
         pids.write(f'{os.getpid()}\n')
     print('INFO ? odoo.service.server: HTTP service (werkzeug) running on stub', flush=True)

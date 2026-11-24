@@ -156,7 +156,7 @@ def _drop(db):
 
 def cmd_start(conf, args):
     addons = _addons(conf, args)
-    cfg = conf.pick(args.odoo_version, addons)
+    cfg = conf.pick(args.odoo_version, addons, with_addons=True)
     tag = f"spin [{cfg.version}] {addons or NO_ADDONS}"
     db, exists = ws.claim_db(PREFIX, args.name, tag)
     print(f"Odoo {cfg.version} ({cfg.reason})", flush=True)
@@ -199,7 +199,7 @@ def cmd_seed(conf, args):
         if not sep:
             sys.exit(f"Generator arguments are key=value, got {pair!r}")
         pairs[key] = value
-    cfg = conf.pick(version)
+    cfg = conf.pick(version, with_addons=True)
     print(f"Seeding {db} with {args.generator}" + (f" ({', '.join(args.params)})" if pairs else ''), flush=True)
     wrapper = _tmp_root() / f'seed-{db}.py'
     wrapper.write_text(SEED_WRAPPER.format(path=str(args.generator.resolve())))

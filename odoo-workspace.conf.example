@@ -18,6 +18,9 @@ python = ~/odoo/19/venv/bin/python
 projects = ~/odoo/19/client-a, ~/odoo/19/client-b
 # Folders of data generators for /spin-db, comma-separated. Optional.
 generators = ~/odoo/generators/19.0
+# Extra addons folders for the servers spin and repro start, comma-separated,
+# e.g. local dev modules. Tests leave them out, to match Odoo.sh. Optional.
+addons = ~/odoo/dev-addons
 
 [18.0]
 community = ~/odoo/18/odoo

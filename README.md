@@ -66,6 +66,8 @@ Each run picks a version and prints which one and why, e.g. `Odoo 19.0 (__manife
 
 Otherwise the run stops and lists what it found instead of guessing: no version in either place, modules declaring several versions, manifests and branch name disagreeing, or a version the conf has no section for.
 
+A section's optional `addons` key lists extra addons folders, such as local dev modules (any password logs in, no expired-subscription block). `spin.py` and `repro.py` put them on the addons path, ahead of the target; `run_tests.py` leaves them out, so tests run on the addons Odoo.sh has.
+
 ## Scripts
 
 Shared by the skills, in `scripts/`. They also work by hand.
