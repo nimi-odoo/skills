@@ -142,4 +142,4 @@ python3 $SCRIPTS/spin.py --conf=<path> cleanup --name=<name>
 - **No demo data.** Databases are created without it, so every record the walkthrough mentions comes from a generator. That includes the setup records demo data normally provides: a POS install has no shop and no payment method, for instance.
 - **Wrong worktree.** A branch name serves the worktree that has it checked out, uncommitted changes included. For the code as deployed, use `/reprodoo` instead.
 - **An open POS reloads from its local cache.** After a data or code change, reopen it from the backend (`/pos/ui/<config_id>?from_backend=True`) instead of reloading `/pos/ui`.
-- **Chrome navigation blocked** when driving the browser yourself: the Claude in Chrome extension may need permission for `*.localhost`.
+- **Chrome navigation blocked** when driving the browser yourself: the Claude in Chrome extension may need permission for `*.localhost` (or the `ODOO_URL_DOMAIN` domain).

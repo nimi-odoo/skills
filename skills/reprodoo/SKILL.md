@@ -144,7 +144,7 @@ python3 $SCRIPTS/repro.py <target> --serve --conf=<path> --name=<slug> \
 python3 $SCRIPTS/repro.py --ref=<ref> --serve --conf=<path> --name=<slug>
 ```
 
-It exits once the server accepts requests, ending on `>>> READY: http://odoo-repro-<name>.localhost:<port>/web (db=...)`, or ends on `>>> FAILED: <reason>` with the end of the server log above it. Take the URL from the READY line rather than assuming a port. The server keeps running after it exits; `Server log:` is where it logs, for tracebacks.
+It exits once the server accepts requests, ending on `>>> READY: http://odoo-repro-<name>.<domain>:<port>/web (db=...)` (`<domain>` is `$ODOO_URL_DOMAIN`, default `localhost`), or ends on `>>> FAILED: <reason>` with the end of the server log above it. Take the URL from the READY line rather than assuming a port. The server keeps running after it exits; `Server log:` is where it logs, for tracebacks.
 
 To stop the server, with `<name>` from the `Database: odoo-repro-<name>` line (it returns once the server is gone):
 
@@ -202,4 +202,4 @@ Often you need server-side setup (create a user, create a config, commit) *and* 
 - **An open POS reloads from its local cache.** Reloading `/pos/ui` for a session that's already open serves the data the browser stored earlier, so a data, setting or Python fix seems to have no effect. Reopen it from the backend instead: `/pos/ui/<config_id>?from_backend=True`.
 - **Forgetting `env.cr.commit()`** after `open_ui()` / state-changing setup — subsequent reads (and HTTP requests) run in a fresh transaction and won't see uncommitted state.
 - **Stdout buffering** can reorder parent prints behind subprocess output. Confusing but not a correctness issue.
-- **Chrome navigation blocked**: the Claude in Chrome extension may need permission for `*.localhost`. Approve when prompted.
+- **Chrome navigation blocked**: the Claude in Chrome extension may need permission for `*.localhost` (or the `ODOO_URL_DOMAIN` domain). Approve when prompted.

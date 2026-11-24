@@ -104,6 +104,16 @@ To reset databases:
 
 The defaults differ so all of them can run at the same time. When a script's port is already taken, for example by a second repro, it uses the next free one and prints which.
 
+Each server opens at a hostname of its own, `http://<db>.<domain>:<port>/web`, so its login cookie doesn't clash with other servers. The domain is `ODOO_URL_DOMAIN`, default `localhost`; an obox container sets it to its `<name>.oarc` domain, which the Mac browser reaches.
+
 ## Data generators
 
 `/spin-db` seeds its databases with generators: Python files run in `odoo-bin shell` with `env` as a global. The first line of the docstring says what one creates, `seed_args()` (from `spin.py`) reads its `key=value` arguments, and it's safe to run twice. Keep the ones worth reusing in folders listed under the version's `generators` key in the conf; `spin.py generators` lists them.
+
+## Tests
+
+The tests run the scripts' command lines against a stub `odoo-bin` and `psql` and a throwaway conf, so they need no Odoo checkout or Postgres:
+
+```sh
+python3 -m unittest discover -s tests
+```

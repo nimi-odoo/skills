@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for psql: an empty cluster, so every query answers nothing.
+exit 0

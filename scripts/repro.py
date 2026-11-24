@@ -260,11 +260,6 @@ def _run_bug_script(cfg, db, worktree, bug_script, env_vars=None):
                               env=env, stdin=f, check=False)
 
 
-def _host(db):
-    """A hostname of its own for this repro, since browsers share cookies across localhost ports."""
-    return re.sub(r'[^a-z0-9-]+', '-', db.lower()).strip('-')[:63] + '.localhost'
-
-
 # The line odoo-bin logs once it accepts requests.
 READY_RE = re.compile(r'HTTP service \(.*\) running|HTTP service running', re.IGNORECASE)
 
@@ -342,7 +337,7 @@ def _serve(cfg, db, worktree, port, *extra_flags):
     deadline = time.monotonic() + SERVE_TIMEOUT
     while proc.poll() is None and time.monotonic() < deadline:
         if READY_RE.search(log.read_text(errors='replace')):
-            print(f">>> READY: http://{_host(db)}:{port}/web (db={db})", flush=True)
+            print(f">>> READY: {ws.server_url(db, port)} (db={db})", flush=True)
             return
         time.sleep(0.5)
     timed_out = proc.poll() is None

@@ -235,6 +235,17 @@ def _can_bind(addr, port):
     return True
 
 
+def server_url(db, port):
+    """The URL db's server opens at, on a hostname of its own, since browsers share cookies across ports.
+
+    The host is `<db>.<domain>`, the domain coming from ODOO_URL_DOMAIN (default localhost), so a
+    container can name the domain its servers are reached at from the host machine.
+    """
+    label = re.sub(r'[^a-z0-9-]+', '-', db.lower()).strip('-')[:63]
+    domain = os.environ.get('ODOO_URL_DOMAIN', '').strip().strip('.').lower() or 'localhost'
+    return f"http://{label}.{domain}:{port}/web"
+
+
 def free_port(start):
     """First port free from `start` upward, so parallel runs each get their own.
 

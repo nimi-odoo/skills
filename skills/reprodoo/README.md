@@ -30,7 +30,7 @@ Missing details are asked for in a single question. Everything else, from creati
 |---|---|---|
 | A worktree | `<version>-repro-<name>` in the job's temp folder | Starts from `origin/<branch>`, or from a given worktree's commit or any `--ref`. Git submodules are filled in. Removed with the job's temp folder |
 | A database | `odoo-repro-<name>` | Built with only the modules the bug needs and no demo data. Kept after the job ends |
-| A local server (browser bugs) | `http://odoo-repro-<name>.localhost:<port>` | A hostname of its own, so several repros can run in one browser at once |
+| A local server (browser bugs) | `http://odoo-repro-<name>.<domain>:<port>` (`<domain>` is `$ODOO_URL_DOMAIN`, default `localhost`) | A hostname of its own, so several repros can run in one browser at once |
 
 `<name>` is a short slug for the bug, like `vendor-bill-post-keyerror`, chosen from the report. The worktree and database are reused while the same bug is investigated, so follow-up questions are fast.
 

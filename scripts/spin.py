@@ -232,7 +232,7 @@ def cmd_list(conf, args):
     servers = _servers(PREFIX)
     print("Running:")
     for pid, db, port in servers:
-        print(f"  {db}: http://{db}.localhost:{port}/web (pid {pid})")
+        print(f"  {db}: {ws.server_url(db, port)} (pid {pid})")
     if not servers:
         print("  (none)")
     dbs = ws._psql(f"SELECT datname FROM pg_database WHERE datname LIKE '{PREFIX}-%' ORDER BY 1").splitlines()
