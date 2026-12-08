@@ -22,6 +22,9 @@ generators = ~/odoo/generators/19.0
 # Extra addons folders for the servers spin and repro start, comma-separated,
 # e.g. local dev modules. Tests leave them out, to match Odoo.sh. Optional.
 addons = ~/odoo/dev-addons
+# Server-wide modules for those same servers, passed as --load. List base, rpc
+# and web too, since --load replaces Odoo's default list. Optional.
+server_wide_modules = base,rpc,web,dev_edi_guard
 
 [18.0]
 community = ~/odoo/18/odoo

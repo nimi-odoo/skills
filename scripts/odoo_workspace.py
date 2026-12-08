@@ -422,6 +422,8 @@ class Config:
     projects: list[Path]
     # The section's `addons` dirs, when the caller opted in: servers a developer opens get them, tests don't.
     addons: list[Path] = field(default_factory=list)
+    # The section's `server_wide_modules`, loaded by the same servers, e.g. a dev guard every database gets.
+    server_wide_modules: list[str] = field(default_factory=list)
 
     @property
     def odoo_bin(self):
@@ -446,7 +448,9 @@ class Config:
         An empty config file keeps the user's ~/.odoorc (its addons, dbfilter, workers...) out of the run.
         """
         return [self.python, str(self.odoo_bin), *([command] if command else []), f'--config={os.devnull}',
-                f'--addons-path={self.addons_path(addons)}', '-d', db, *args]
+                f'--addons-path={self.addons_path(addons)}',
+                *([f'--load={",".join(self.server_wide_modules)}'] if self.server_wide_modules else []),
+                '-d', db, *args]
 
     def create_db(self, db, addons, modules, tag=None):
         """Create db with modules installed, keeping the install output in a log rather than the terminal."""
@@ -514,8 +518,12 @@ class Conf:
             "Pass --odoo-version=<version> to choose one."
         )
 
+    def _values(self, section, key):
+        """The key's comma-separated values, blanks dropped."""
+        return [value for value in map(str.strip, section.get(key, '').split(',')) if value]
+
     def _list(self, section, key):
-        return [self._path(p.strip()) for p in section.get(key, '').split(',') if p.strip()]
+        return [self._path(value) for value in self._values(section, key)]
 
     def projects(self):
         """Distinct project repos across all sections."""
@@ -539,10 +547,13 @@ class Conf:
         return owners
 
     def pick(self, version=None, target=None, branch=None, with_addons=False):
-        """The Config for this run; with_addons puts the section's `addons` dirs on the addons path."""
+        """The Config for this run; with_addons puts the section's `addons` dirs on the addons path and loads its
+        `server_wide_modules`."""
         cfg = self._pick(version, target, branch)
         if with_addons:
-            cfg.addons = self._list(self.sections[cfg.version], 'addons')
+            section = self.sections[cfg.version]
+            cfg.addons = self._list(section, 'addons')
+            cfg.server_wide_modules = self._values(section, 'server_wide_modules')
         return cfg
 
     def _pick(self, version, target, branch):
