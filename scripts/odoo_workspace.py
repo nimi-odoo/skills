@@ -209,13 +209,18 @@ def _has_commit(store, sha):
 def _store_commit(store, sha, version):
     """sha, fetching origin into the store once when it lacks it.
 
-    Offline, the store's origin/<version> stands in, with a warning. A pin still missing after a
-    fetch was never pushed, so the run stops: Odoo.sh can't build it either.
+    A failed fetch stops the run, naming the fetch to run where GitHub keys are (a sandbox has none);
+    with ODOO_PIN_FALLBACK=1 the store's origin/<version> stands in instead, with a warning. A pin
+    still missing after a fetch was never pushed, so the run stops: Odoo.sh can't build it either.
     """
     if _has_commit(store, sha):
         return sha
     print(f"{store} lacks {sha}; fetching origin", flush=True)
     if subprocess.run(['git', f'--git-dir={store}', 'fetch', '-q', 'origin']).returncode:
+        if os.environ.get('ODOO_PIN_FALLBACK') != '1':
+            sys.exit(f"Couldn't fetch the pinned {sha} into {store}. Run `git -C {store} fetch origin` where "
+                     "your GitHub keys are (on the Mac, not in the sandbox) and start again, or set "
+                     "ODOO_PIN_FALLBACK=1 to serve its version branch instead")
         branch = f"origin/{version.replace('saas~', 'saas-')}"
         fallback = _git_out(store, 'rev-parse', '--verify', '-q', f'refs/remotes/{branch}^{{commit}}')
         if not fallback:

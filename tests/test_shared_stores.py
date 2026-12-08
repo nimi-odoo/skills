@@ -195,11 +195,27 @@ class TestSharedStores(TestScriptsCommon):
         self.assertIn(self.store, failed[0])
         self.assertFalse(os.path.exists(os.path.join(self.state, 'pids')), 'a server started')
 
-    def test_offline_falls_back_to_the_version_branch(self):
-        """Offline, with a pin the store lacks: the server runs the store's 19.0 and warns which pin it replaced."""
+    def test_a_failed_fetch_stops_the_server(self):
+        """In a sandbox with no GitHub keys, the project pins a commit the store lacks: the server doesn't start,
+        and the error names the pin and the fetch to run where the keys are."""
         new = self.commit_edi('NEW')
         self.pin_project(new)
         self.git('-C', self.store, 'remote', 'set-url', 'origin', os.path.join(self.root, 'unreachable'))
+        result = self.run_script('spin.py', 'start', self.project, f'--name={self.name}', '--port=18369')
+        self.assertTrue(result.returncode, result.stdout)
+        failed = [line for line in result.stdout.splitlines() if line.startswith('>>> FAILED: ')]
+        self.assertEqual(len(failed), 1, result.stdout + result.stderr)
+        self.assertIn(new, failed[0])
+        self.assertIn(f'git -C {self.store} fetch origin', failed[0])
+        self.assertFalse(os.path.exists(os.path.join(self.state, 'pids')), 'a server started')
+
+    def test_offline_opt_in_falls_back_to_the_version_branch(self):
+        """Working offline on purpose, with a pin the store lacks: the server runs the store's 19.0 and warns
+        which pin it replaced."""
+        new = self.commit_edi('NEW')
+        self.pin_project(new)
+        self.git('-C', self.store, 'remote', 'set-url', 'origin', os.path.join(self.root, 'unreachable'))
+        self.env['ODOO_PIN_FALLBACK'] = '1'
         result = self.run_script('spin.py', 'start', self.project, f'--name={self.name}', '--port=18369')
         self.assertFalse(result.returncode, result.stdout + result.stderr)
         self.assert_serves_snapshot(self.tip, self.project, marker='TIP')
