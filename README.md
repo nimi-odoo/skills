@@ -108,6 +108,14 @@ The defaults differ so all of them can run at the same time. When a script's por
 
 Each server opens at a hostname of its own, `http://<db>.<domain>:<port>/web`, so its login cookie doesn't clash with other servers. The domain is `ODOO_URL_DOMAIN`, default `localhost`; an obox container sets it to its `<name>.oarc` domain, which the Mac browser reaches.
 
+## Submodules from shared stores
+
+A project's git submodules go on the addons path the way Odoo.sh puts them there. A submodule left uninitialized loads from a shared store instead, when `$ODOO_BASE/repositories/<org>/<name>/.git` is a bare clone of the `<org>/<name>` its `.gitmodules` URL names. The scripts read the commit the target's `HEAD` pins (`git ls-tree HEAD <path>`), extract it once into `<store root>/.commit-snapshots/<sha>/` with `git archive`, and put that folder on the addons path ahead of the target. So every server runs exactly the submodule commit Odoo.sh builds for the same project commit, and worktrees on the same pin share one snapshot.
+
+A pin the store lacks gets one `git fetch origin`. A pin still missing after that was never pushed, and the run stops naming the store and commit. When the fetch itself fails (offline), the store's `origin/<version>` stands in, with a warning naming the pin it replaced. Snapshots hold no `.git`, so git and editors see them as part of the store, never as repos of their own. Uninitialized submodules with no store are left out, with a warning.
+
+`repro.py` checks out only the submodules no store serves. To keep a stray `git submodule update --init` from checking out store-backed ones, set `submodule.<name>.update = none` in the project's repo config.
+
 ## Data generators
 
 `/spin-db` seeds its databases with generators: Python files run in `odoo-bin shell` with `env` as a global. The first line of the docstring says what one creates, `seed_args()` (from `spin.py`) reads its `key=value` arguments, and it's safe to run twice. Keep the ones worth reusing in folders listed under the version's `generators` key in the conf; `spin.py generators` lists them.

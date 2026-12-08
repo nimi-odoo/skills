@@ -30,10 +30,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from collections import Counter
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -45,6 +48,8 @@ FULL_VERSION_RE = re.compile(r'^((?:saas~)?\d+\.\d+)(?:\.\d+){2,3}$')
 # Odoo.sh-style branch names lead with the series: 19.0, 19.0-fix-foo, saas-18.3-bar
 BRANCH_VERSION_RE = re.compile(r'^(saas-)?(\d+\.\d+)(?:$|[-_.])')
 RELEASE_VERSION_RE = re.compile(r"version_info\s*=\s*\(\s*'?(saas~)?(\d+)'?\s*,\s*(\d+)")
+SNAPSHOTS_README = ("Read-only copies of the commits client repos pin as submodules; created by spin/repro/run_tests; "
+                    "safe to delete, recreated on demand.\n")
 
 
 # ─── Addons dirs and git ─────────────────────────────────────────────────────
@@ -139,29 +144,152 @@ def submodules(worktree):
     return [(Path(worktree) / line[1:].split()[1], line[0] != '-') for line in out.splitlines() if line.strip()]
 
 
-def init_submodules(worktree):
-    """Check out every submodule of worktree at the commit its branch pins."""
-    subprocess.run(['git', '-C', str(worktree), 'submodule', 'update', '--init', '--recursive'], check=True)
+def init_submodules(worktree, paths):
+    """Check out the submodules at paths, and those nested in them, at the commits worktree pins."""
+    subprocess.run(['git', '-C', str(worktree), 'submodule', 'update', '--init', '--recursive', '--',
+                    *(str(path.relative_to(worktree)) for path in paths)], check=True)
+
+
+def unshared_submodules(worktree):
+    """worktree's top-level submodules needing a checkout: uninitialized themselves or in a nested
+    submodule, with no shared store to load from."""
+    urls = submodule_urls(worktree)
+    return sorted({top for path, initialized in submodules(worktree)
+                   if not initialized and not shared_store(urls.get(path))
+                   for top in urls if path.is_relative_to(top)})
+
+
+def _absolute_url(url, origin):
+    """url, resolved against origin when relative (./x, ../x), as git resolves a submodule's URL."""
+    if not url.startswith(('./', '../')) or not origin:
+        return url
+    resolved = origin.rstrip('/')
+    for part in url.split('/'):
+        if part == '..':
+            resolved = re.sub(r'[/:][^/:]*$', '', resolved)
+        elif part not in ('', '.'):
+            resolved += f'/{part}'
+    return resolved
+
+
+def submodule_urls(worktree):
+    """{path: url} for each submodule worktree's .gitmodules declares, relative URLs made absolute."""
+    out = _git_out(worktree, 'config', '-f', '.gitmodules', '--get-regexp', r'^submodule\..*\.(path|url)$') or ''
+    origin = _git_out(worktree, 'remote', 'get-url', 'origin')
+    declared = {}
+    for line in out.splitlines():
+        key, _, value = line.partition(' ')
+        name, _, attr = key.removeprefix('submodule.').rpartition('.')
+        declared.setdefault(name, {})[attr] = value.strip()
+    return {Path(worktree) / sub['path']: _absolute_url(sub['url'], origin)
+            for sub in declared.values() if sub.get('path') and sub.get('url')}
+
+
+def shared_store(url):
+    """The bare store $ODOO_BASE/repositories/<org>/<name>/.git cloned from url's <org>/<name>, else None."""
+    base = os.environ.get('ODOO_BASE', '').strip()
+    parts = [part for part in re.split(r'[/:]', (url or '').strip().rstrip('/').removesuffix('.git')) if part]
+    if not base or len(parts) < 2:
+        return None
+    store = Path(base).expanduser() / 'repositories' / parts[-2] / parts[-1] / '.git'
+    return store if store.is_dir() else None
+
+
+def pinned_commit(worktree, path):
+    """The commit worktree's HEAD pins the submodule at path to, else None."""
+    out = _git_out(worktree, 'ls-tree', 'HEAD', '--', str(Path(path).relative_to(worktree)))
+    # A gitlink line is "160000 commit <sha>\t<path>".
+    return out.split()[2] if out and out.startswith('160000 ') else None
+
+
+def _has_commit(store, sha):
+    return _git_out(store, 'cat-file', '-t', sha) == 'commit'
+
+
+def _store_commit(store, sha, version):
+    """sha, fetching origin into the store once when it lacks it.
+
+    Offline, the store's origin/<version> stands in, with a warning. A pin still missing after a
+    fetch was never pushed, so the run stops: Odoo.sh can't build it either.
+    """
+    if _has_commit(store, sha):
+        return sha
+    print(f"{store} lacks {sha}; fetching origin", flush=True)
+    if subprocess.run(['git', f'--git-dir={store}', 'fetch', '-q', 'origin']).returncode:
+        branch = f"origin/{version.replace('saas~', 'saas-')}"
+        fallback = _git_out(store, 'rev-parse', '--verify', '-q', f'refs/remotes/{branch}^{{commit}}')
+        if not fallback:
+            sys.exit(f"Couldn't fetch origin into {store} for the pinned {sha}, and it has no {branch} to fall back to")
+        print(f"WARNING: couldn't fetch origin into {store}; serving {branch} ({fallback}) in place of the "
+              f"pinned {sha}", file=sys.stderr, flush=True)
+        return fallback
+    if not _has_commit(store, sha):
+        sys.exit(f"{store} has no commit {sha} even after fetching origin; the pin was never pushed, "
+                 "so Odoo.sh can't build it either")
+    return sha
+
+
+def commit_snapshot(store, sha, version):
+    """<store root>/.commit-snapshots/<sha>: the files of commit sha from the bare store, with no .git.
+
+    git finds the store above a snapshot, so it never passes for a repo of its own. A snapshot is
+    extracted beside its final name and renamed into place, so a concurrent run never sees a partial one.
+    """
+    snapshots = store.parent / '.commit-snapshots'
+    if (snapshots / sha).is_dir():
+        return snapshots / sha
+    sha = _store_commit(store, sha, version)
+    snapshot = snapshots / sha
+    if snapshot.is_dir():
+        return snapshot
+    snapshots.mkdir(exist_ok=True)
+    readme = snapshots / 'README.txt'
+    if not readme.exists():
+        readme.write_text(SNAPSHOTS_README)
+    print(f"Extracting {sha} from {store} into {snapshot}", flush=True)
+    partial = Path(tempfile.mkdtemp(prefix=f'.{sha}-', dir=snapshots))
+    try:
+        archive = subprocess.Popen(['git', f'--git-dir={store}', 'archive', sha], stdout=subprocess.PIPE)
+        untar = subprocess.Popen(['tar', '-x', '-C', str(partial)], stdin=archive.stdout)
+        archive.stdout.close()  # tar holds the only read end, so git archive stops if tar dies
+        if untar.wait() or archive.wait():
+            sys.exit(f"Couldn't extract {sha} from {store}")
+        partial.chmod(0o755)
+        with suppress(OSError):  # another run renamed its copy into place first
+            partial.rename(snapshot)
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)
+    return snapshot
 
 
 @functools.cache
-def addons_dirs(root):
+def addons_dirs(root, version):
     """root, plus each initialized submodule dir holding modules, as Odoo.sh puts them on the addons path.
 
-    Warns about submodules that were never initialized, since modules depending on theirs won't install.
+    A submodule left uninitialized whose repo has a shared store loads from a snapshot of the commit
+    root's HEAD pins, ahead of root; version names the branch to fall back to offline. Warns about the
+    other uninitialized ones, including any HEAD doesn't pin yet, since modules depending on theirs won't install.
     """
     root = Path(root).resolve()
+    snapshots = []
     dirs = [root]
     empty = []
+    urls = submodule_urls(root)
     for path, initialized in submodules(root):
-        if not initialized:
+        store = None if initialized else shared_store(urls.get(path))
+        pin = store and pinned_commit(root, path)
+        if pin:
+            snapshots.append(commit_snapshot(store, pin, version))
+        elif not initialized:
             empty.append(path.relative_to(root))
         elif next(path.glob('*/__manifest__.py'), None):
             dirs.append(path)
+    dirs = snapshots + dirs
     if empty:
+        listed = ' '.join(map(str, empty))
         print(f"WARNING: submodules not initialized in {root}: {', '.join(map(str, empty))}. Modules that "
-              f"depend on theirs won't install; `git -C {root} submodule update --init --recursive` fills them.",
-              file=sys.stderr, flush=True)
+              f"depend on theirs won't install; `git -C {root} submodule update --init --recursive -- {listed}` "
+              "fills them.", file=sys.stderr, flush=True)
     return tuple(dirs)
 
 
@@ -304,7 +432,7 @@ class Config:
         if self.enterprise:
             paths.append(self.enterprise)
         for root in [*self.addons, *filter(None, more)]:
-            paths += addons_dirs(Path(root))
+            paths += addons_dirs(Path(root), self.version)
         return ','.join(str(p) for p in paths)
 
     def odoo(self, db, addons, *args, command=None):

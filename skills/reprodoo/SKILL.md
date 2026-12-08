@@ -62,7 +62,7 @@ Every repro runs in a worktree of its own, `<version>-repro-<name>` (e.g. `19.0-
 
 The run prints `Worktree:` (the repro's own) and, when there is one, `Source worktree:`: the user's worktree the repro started from, either the path given or the worktree that has the branch checked out. The source is only ever changed in the hand-over step below, and only if the user says so.
 
-Don't create worktrees by hand, and never add one to the user's own worktree folder. The repro's worktree also gets its git submodules filled, as Odoo.sh does.
+Don't create worktrees by hand, and never add one to the user's own worktree folder. The repro's worktree also gets its git submodules filled, as Odoo.sh does, except those a shared store serves at their pinned commit.
 
 Each repro gets its own database, `odoo-repro-<name>`, paired with that worktree, both reused on every run with the same `--name`, so a fix applied in the worktree survives the next run. The database is tagged with the repo and branch it was built from. If the name is already taken by a database built from other code, the script moves on to `<name>-2` (then `-3`, …) for both and prints the name it used, so two bugs that got the same slug never share setup or code. Without `--name` they're named after the repo and branch. Names are cut to Postgres' 63-byte limit, ending in a short hash when cut.
 

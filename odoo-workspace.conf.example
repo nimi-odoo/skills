@@ -14,7 +14,8 @@ enterprise = ~/odoo/19/enterprise
 python = ~/odoo/19/venv/bin/python
 # Git repos with custom modules, comma-separated. Branch names given to the
 # scripts are looked up in these repos' worktrees. Their git submodules (e.g. OCA
-# repos) go on the addons path automatically, as on Odoo.sh.
+# repos) go on the addons path automatically, as on Odoo.sh; uninitialized ones
+# load from shared stores under $ODOO_BASE (see the README).
 projects = ~/odoo/19/client-a, ~/odoo/19/client-b
 # Folders of data generators for /spin-db, comma-separated. Optional.
 generators = ~/odoo/generators/19.0

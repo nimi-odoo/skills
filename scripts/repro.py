@@ -228,9 +228,11 @@ def _repro_worktree(conf, args, repo, ref, source, db):
         _git(repo, 'worktree', 'move', str(worktree), str(final))
         worktree = final
         print(f"Created worktree {worktree} from {ref}", flush=True)
-    # git worktree add leaves submodules empty, and the worktree is this repro's own, so fill them.
-    if not all(initialized for _path, initialized in ws.submodules(worktree)):
-        ws.init_submodules(worktree)
+    # git worktree add leaves submodules empty, and the worktree is this repro's own, so fill those
+    # no shared store serves; the rest load from snapshots of their pinned commits.
+    unshared = ws.unshared_submodules(worktree)
+    if unshared:
+        ws.init_submodules(worktree, unshared)
     return worktree, cfg
 
 
